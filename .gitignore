@@ -1,0 +1,30 @@
+# --- Data Files (Crucial: Prevents upload of massive files) ---
+*.csv
+*.pkl
+*.zip
+*.7z
+*.json
+*.xml
+
+# --- Python Cache (Generated automatically) ---
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# --- Virtual Environments ---
+env/
+venv/
+.env/
+.venv/
+
+# --- IDE Settings (VS Code / Cursor) ---
+.vscode/
+.idea/
+
+# --- Streamlit Secrets (If you deploy later) ---
+.streamlit/secrets.toml
+
+# --- Operating System Junk ---
+.DS_Store
+Thumbs.db
