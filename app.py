@@ -10,7 +10,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- 2. CUSTOM CSS (The "Wow" Factor) ---
+# --- 2. CUSTOM CSS ---
 st.markdown("""
 <style>
     /* Main Background adjustments */
@@ -108,6 +108,11 @@ with st.sidebar:
     use_modern = (dataset_mode == "Live Modern Data (2025)")
 
     st.divider()
+
+    # --- NEW: Result Limit Slider ---
+    num_results = st.slider("Number of Results:", min_value=1, max_value=20, value=5)
+    
+    st.divider()
     
     # Live Stats
     st.markdown("### 📊 Engine Stats")
@@ -115,7 +120,6 @@ with st.sidebar:
         engine = get_engine(use_modern)
         doc_count = len(engine.db)
         st.metric("Indexed Documents", f"{doc_count:,}")
-        st.metric("Vector Dimensions", "25,000")
         st.success("● System Online")
     except FileNotFoundError:
         st.error("Data missing! Run setup scripts.")
@@ -165,7 +169,8 @@ search_query = st.text_input(
 # Search Execution
 if search_query:
     start_time = time.time()
-    results = engine.search(search_query)
+    # Pass the slider value 'num_results' to the search function
+    results = engine.search(search_query, top_k=num_results)
     end_time = time.time()
     
     st.markdown(f"Found **{len(results)}** results in `{end_time - start_time:.4f} seconds`")
@@ -190,11 +195,16 @@ if search_query:
 
         # The Card Container
         with st.container():
-            # Render HTML Card Header
+            # Render HTML Card Header with Date
             st.markdown(f"""
             <div class="result-card">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <span class="badge {badge_class}">{badge_text} ({score:.2f})</span>
+                    <div>
+                        <span class="badge {badge_class}">{badge_text} ({score:.2f})</span>
+                        <span style="color: #8b949e; font-size: 0.85rem; margin-left: 10px;">
+                            📅 {res.get('date', 'N/A')}
+                        </span>
+                    </div>
                     <span class="tech-tag">StackOverflow</span>
                 </div>
                 <div class="result-title">{res['title']}</div>
@@ -202,7 +212,6 @@ if search_query:
             """, unsafe_allow_html=True)
             
             # The Expandable Content
-            # We put this OUTSIDE the HTML div so Streamlit's native expander works properly
             with st.expander("📄 View Solution & Code", expanded=False):
                 tab_q, tab_a = st.tabs(["❓ The Question", "✅ The Solution"])
                 
