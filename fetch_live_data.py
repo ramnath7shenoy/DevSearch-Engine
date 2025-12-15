@@ -6,8 +6,7 @@ from datetime import datetime
 # --- CONFIGURATION ---
 OUTPUT_FILE = 'modern_data.pkl'
 
-# The "Mega List" of Modern Tech Tags
-# The "Mega List" of Modern Tech Tags (Restored to 68 Tags)
+# The "Mega List" of Modern Tech Tags (68 Tags)
 TAGS = [
     # ☁️ Cloud & DevOps (11)
     "aws", "azure", "google-cloud-platform", "docker", "kubernetes", 
@@ -27,7 +26,7 @@ TAGS = [
     "flutter", "react-native", "swiftui", "jetpack-compose", "ios", "android",
     "kotlin", "swift", "dart",
 
-    # 💾 Databases (8) -- (I accidentally deleted these in the last reply!)
+    # 💾 Databases (8)
     "postgresql", "mongodb", "mysql", "redis", "elasticsearch", "firebase", 
     "sqlite", "sqlalchemy",
 
@@ -37,69 +36,100 @@ TAGS = [
 ]
 
 def fetch_live():
-    print(f"🚀 Starting Live Fetch for {len(TAGS)} topics...")
-    print("   (This might take 2-3 minutes due to API rate limits)")
+    print(f"🚀 Starting Hybrid Live Fetch (Best + Newest) for {len(TAGS)} topics...")
+    print("   (This creates a diverse timeline of data from 2012 to 2025)")
     
     all_posts = []
     
     for index, tag in enumerate(TAGS):
-        print(f"   [{index+1}/{len(TAGS)}] Scanning StackOverflow for tag: '{tag}'...")
+        print(f"   [{index+1}/{len(TAGS)}] Scanning '{tag}'...")
         
-        url = "https://api.stackexchange.com/2.3/questions"
-        params = {
-            "order": "desc",
-            "sort": "votes",
-            "tagged": tag,
-            "site": "stackoverflow",
-            "pagesize": 100,
-            "filter": "withbody"
-        }
-        
+        # --- PHASE 1: GET LEGENDS (Sort by Votes) ---
+        # This gets the high-quality, older "Hall of Fame" answers (2010-2018)
         try:
-            response = requests.get(url, params=params)
+            url = "https://api.stackexchange.com/2.3/questions"
+            params_best = {
+                "order": "desc",
+                "sort": "votes",   # <--- BEST OF ALL TIME
+                "tagged": tag,
+                "site": "stackoverflow",
+                "pagesize": 50,    # Top 50 best questions
+                "filter": "withbody"
+            }
+            resp = requests.get(url, params=params_best)
             
-            if response.status_code == 429:
-                print("   ⚠️ Rate limit hit. Sleeping for 10 seconds...")
+            # Handle Rate Limits
+            if resp.status_code == 429:
+                print("     ⚠️ Rate limit hit. Sleeping 10s...")
                 time.sleep(10)
-                continue
                 
-            data = response.json()
-            
+            data = resp.json()
             if 'items' in data:
                 for item in data['items']:
-                    # --- NEW: Convert Timestamp to Date ---
-                    creation_date = item.get('creation_date', time.time())
-                    date_str = datetime.fromtimestamp(creation_date).strftime('%Y-%m-%d')
-                    
-                    all_posts.append({
-                        'Title': item['title'],
-                        'Question_Body': item['body'],
-                        'Answer_Body': f"""
-                            <p><i>(This is live data. Click below to see the full community discussion.)</i></p>
-                            <p><b><a href='{item['link']}' target='_blank'>➡️ View Solved Answer on StackOverflow</a></b></p>
-                        """,
-                        'Score': item['score'],
-                        'Tag': tag,
-                        'Date': date_str # <--- Added Date Field
-                    })
-            else:
-                print(f"   ⚠️ No data returned for {tag}")
-                
-        except Exception as e:
-            print(f"   ❌ Error fetching {tag}: {e}")
+                    all_posts.append(process_item(item, tag, "Legendary"))
             
-        time.sleep(1.5)
+            time.sleep(1.0) # Be polite to API
+            
+        except Exception as e:
+            print(f"     ❌ Error fetching 'Best' for {tag}: {e}")
 
+        # --- PHASE 2: GET NEWS (Sort by Creation) ---
+        # This gets the raw, brand new questions from Today/Yesterday
+        try:
+            params_new = {
+                "order": "desc",
+                "sort": "creation", # <--- NEWEST (2024-2025)
+                "tagged": tag,
+                "site": "stackoverflow",
+                "pagesize": 50,     # Top 50 newest questions
+                "filter": "withbody"
+            }
+            resp = requests.get(url, params=params_new)
+            
+            # Handle Rate Limits
+            if resp.status_code == 429:
+                print("     ⚠️ Rate limit hit. Sleeping 10s...")
+                time.sleep(10)
+
+            data = resp.json()
+            if 'items' in data:
+                for item in data['items']:
+                    all_posts.append(process_item(item, tag, "New"))
+            
+            time.sleep(1.0)
+            
+        except Exception as e:
+            print(f"     ❌ Error fetching 'New' for {tag}: {e}")
+
+    # Convert to DataFrame
     df = pd.DataFrame(all_posts)
     
-    # Remove duplicates
+    # Remove duplicates (in case a 'New' question is also a 'Best' question, which is rare)
     initial_count = len(df)
     df = df.drop_duplicates(subset=['Title'])
-    print(f"   🧹 Removed {initial_count - len(df)} duplicate questions.")
-
+    
+    # Save
     df.to_pickle(OUTPUT_FILE)
     print("-" * 50)
-    print(f"✅ SUCCESS! Saved {len(df)} modern questions to '{OUTPUT_FILE}'")
+    print(f"✅ SUCCESS! Saved {len(df)} records to '{OUTPUT_FILE}'")
+    print(f"   (Removed {initial_count - len(df)} duplicates)")
+
+def process_item(item, tag, type_label):
+    # Helper to clean data and format dates
+    creation_date = item.get('creation_date', time.time())
+    date_str = datetime.fromtimestamp(creation_date).strftime('%Y-%m-%d')
+    
+    return {
+        'Title': item['title'],
+        'Question_Body': item['body'],
+        'Answer_Body': f"""
+            <p><i>(Source: StackOverflow Live Data - {type_label})</i></p>
+            <p><b><a href='{item['link']}' target='_blank'>➡️ View Full Discussion on StackOverflow</a></b></p>
+        """,
+        'Score': item['score'],
+        'Tag': tag,
+        'Date': date_str
+    }
 
 if __name__ == "__main__":
     fetch_live()

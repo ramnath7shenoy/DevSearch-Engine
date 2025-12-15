@@ -1,6 +1,7 @@
 import streamlit as st
 from search_engine import SearchEngine
 import time
+from datetime import datetime
 
 # --- 1. PAGE CONFIGURATION ---
 st.set_page_config(
@@ -109,8 +110,13 @@ with st.sidebar:
 
     st.divider()
 
-    # --- NEW: Result Limit Slider ---
-    num_results = st.slider("Number of Results:", min_value=1, max_value=20, value=5)
+    st.markdown("### 🔍 Search Filters")
+    # Result Limit Slider
+    num_results = st.slider("Max Results:", min_value=1, max_value=20, value=5)
+    
+    # --- NEW: Year Filter ---
+    current_year = datetime.now().year
+    min_year = st.slider("Filter by Year (Min):", 2008, current_year, 2008)
     
     st.divider()
     
@@ -169,14 +175,31 @@ search_query = st.text_input(
 # Search Execution
 if search_query:
     start_time = time.time()
-    # Pass the slider value 'num_results' to the search function
-    results = engine.search(search_query, top_k=num_results)
+    
+    # 1. Fetch RAW results (more than needed, so we can filter)
+    raw_results = engine.search(search_query, top_k=num_results + 10) 
+    
+    # 2. Apply YEAR Filter
+    filtered_results = []
+    for res in raw_results:
+        try:
+            # Extract Year from "YYYY-MM-DD"
+            res_year = int(res['date'].split('-')[0])
+            if res_year >= min_year:
+                filtered_results.append(res)
+        except:
+            # Keep if date is missing/weird
+            filtered_results.append(res)
+            
+    # 3. Trim to requested size
+    results = filtered_results[:num_results]
+    
     end_time = time.time()
     
-    st.markdown(f"Found **{len(results)}** results in `{end_time - start_time:.4f} seconds`")
+    st.markdown(f"Found **{len(results)}** relevant results (Filtered from {min_year}+) in `{end_time - start_time:.4f} seconds`")
     
     if not results:
-        st.warning("No high-confidence matches found. Try broader keywords.")
+        st.warning(f"No matches found from {min_year} onwards. Try lowering the Year filter.")
     
     # Display Results
     for res in results:
